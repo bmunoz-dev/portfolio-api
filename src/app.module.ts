@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ActivityModule } from './activity/activity.module.js';
+import { GithubHealth } from './activity/github/github.health.js';
 import { ContactModule } from './contact/contact.module.js';
 import { validateEnv } from './config/env.validation.js';
 import { DatabaseHealth } from './database/database.health.js';
@@ -18,7 +20,8 @@ import { StatusModule } from './status/status.module.js';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
     DatabaseModule,
     ContactModule,
-    StatusModule.forRoot([DatabaseHealth]),
+    ActivityModule,
+    StatusModule.forRoot([DatabaseHealth, GithubHealth]),
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

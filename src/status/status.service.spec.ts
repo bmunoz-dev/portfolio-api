@@ -63,4 +63,24 @@ describe('StatusService', () => {
     expect(Number.isInteger(s.uptimeSeconds)).toBe(true);
     expect(new Date(s.timestamp).toISOString()).toBe(s.timestamp);
   });
+
+  it('never throws when an indicator throws or rejects: DEGRADED', async () => {
+    const boom = (name: HealthIndicator['name']): HealthIndicator => ({
+      name,
+      check: () => {
+        throw new Error('boom');
+      },
+    });
+    const rejects: HealthIndicator = {
+      name: 'github',
+      check: () => Promise.reject(new Error('nope')),
+    };
+    const s = await makeService([boom('database'), rejects]).getStatus();
+    expect(s.status).toBe('DEGRADED');
+    expect(s.dependencies.database).toEqual({
+      status: 'down',
+      latencyMs: null,
+    });
+    expect(s.dependencies.github).toEqual({ status: 'down', lastSyncAt: null });
+  });
 });

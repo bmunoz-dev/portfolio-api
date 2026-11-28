@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { readFileSync } from 'node:fs';
 import {
   HEALTH_INDICATORS,
+  type DependencyHealth,
   type HealthIndicator,
 } from '../common/health/health-indicator.js';
 import type { SystemStatusDto } from './dto/system-status.dto.js';
@@ -23,10 +24,23 @@ export class StatusService {
     this.version = config.get<string>('APP_VERSION') || packageVersion;
   }
 
+  /** An indicator that throws or rejects is reported as down, never as a 500. */
+  private async safeCheck(i: HealthIndicator): Promise<DependencyHealth> {
+    try {
+      return await i.check();
+    } catch {
+      return i.name === 'database'
+        ? { status: 'down', latencyMs: null }
+        : { status: 'down', lastSyncAt: null };
+    }
+  }
+
   async getStatus(): Promise<SystemStatusDto> {
     const results = new Map(
       await Promise.all(
-        this.indicators.map(async (i) => [i.name, await i.check()] as const),
+        this.indicators.map(
+          async (i) => [i.name, await this.safeCheck(i)] as const,
+        ),
       ),
     );
     const database = results.get('database');
