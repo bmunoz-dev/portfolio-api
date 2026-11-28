@@ -1,0 +1,66 @@
+import { ConfigService } from '@nestjs/config';
+import type {
+  DependencyHealth,
+  HealthIndicator,
+} from '../common/health/health-indicator.js';
+import { StatusService } from './status.service.js';
+
+const fake = (
+  name: HealthIndicator['name'],
+  result: DependencyHealth,
+): HealthIndicator => ({ name, check: async () => result });
+
+const makeService = (indicators: HealthIndicator[], version?: string) =>
+  new StatusService(
+    indicators,
+    new ConfigService(version ? { APP_VERSION: version } : {}),
+  );
+
+describe('StatusService', () => {
+  it('is ONLINE when all dependencies are up', async () => {
+    const svc = makeService([
+      fake('database', { status: 'up', latencyMs: 3 }),
+      fake('github', { status: 'up', lastSyncAt: '2026-11-27T00:00:00.000Z' }),
+    ]);
+    expect((await svc.getStatus()).status).toBe('ONLINE');
+  });
+
+  it('is DEGRADED when any dependency is down or unknown', async () => {
+    const svc = makeService([
+      fake('database', { status: 'up', latencyMs: 3 }),
+      fake('github', { status: 'unknown', lastSyncAt: null }),
+    ]);
+    expect((await svc.getStatus()).status).toBe('DEGRADED');
+  });
+
+  it('fills github as unknown when no github indicator is registered', async () => {
+    const s = await makeService([
+      fake('database', { status: 'up', latencyMs: 3 }),
+    ]).getStatus();
+    expect(s.dependencies.github).toEqual({
+      status: 'unknown',
+      lastSyncAt: null,
+    });
+  });
+
+  it('fills database as down when no database indicator is registered', async () => {
+    const s = await makeService([]).getStatus();
+    expect(s.dependencies.database).toEqual({
+      status: 'down',
+      latencyMs: null,
+    });
+  });
+
+  it('reports APP_VERSION when set, otherwise the package.json version', async () => {
+    expect((await makeService([], '9.9.9').getStatus()).version).toBe('9.9.9');
+    expect((await makeService([]).getStatus()).version).toMatch(
+      /^\d+\.\d+\.\d+/,
+    );
+  });
+
+  it('reports an integer uptime and an ISO timestamp', async () => {
+    const s = await makeService([]).getStatus();
+    expect(Number.isInteger(s.uptimeSeconds)).toBe(true);
+    expect(new Date(s.timestamp).toISOString()).toBe(s.timestamp);
+  });
+});

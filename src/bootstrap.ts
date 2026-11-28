@@ -6,8 +6,7 @@ import { AppModule } from './app.module.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { parseCorsOrigins } from './config/configuration.js';
 
-export async function createApp(): Promise<INestApplication> {
-  const app = await NestFactory.create(AppModule);
+export function configureApp(app: INestApplication): INestApplication {
   const config = app.get(ConfigService);
 
   app.use(helmet());
@@ -23,4 +22,8 @@ export async function createApp(): Promise<INestApplication> {
     }),
   );
   return app;
+}
+
+export async function createApp(): Promise<INestApplication> {
+  return configureApp(await NestFactory.create(AppModule));
 }
