@@ -23,7 +23,7 @@ export class GithubStatusDto {
     type: String,
     format: 'date-time',
     nullable: true,
-    description: 'Last successful GitHub sync; null if none yet.',
+    description: 'Time of the last GitHub sync attempt (null if none).',
   })
   lastSyncAt: string | null;
 }

@@ -70,7 +70,7 @@ pnpm lint        # oxlint
 | `CONTACT_TO_EMAIL` | yes | Where contact messages are delivered. |
 | `CONTACT_FROM_EMAIL` | yes | Sender address (must be allowed by Resend). |
 | `GITHUB_USERNAME` | yes | GitHub user whose activity is shown. |
-| `GITHUB_TOKEN` | yes | GitHub token for the GraphQL API. |
+| `GITHUB_TOKEN` | yes | GitHub token for the GraphQL API. No scopes needed: a fine-grained token with public read-only access is enough. |
 | `NODE_ENV` | no | `development` (default), `test` or `production`. |
 | `PORT` | no | HTTP port, default `3001`. |
 | `APP_VERSION` | no | Reported version; defaults to the `package.json` version. |

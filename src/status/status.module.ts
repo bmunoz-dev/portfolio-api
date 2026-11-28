@@ -37,7 +37,7 @@ export class StatusModule implements OnModuleInit {
       providers: [
         StatusService,
         { provide: INDICATOR_CLASSES, useValue: indicators },
-        { provide: HEALTH_INDICATORS, useValue: [] },
+        { provide: HEALTH_INDICATORS, useFactory: () => [] },
       ],
     };
   }

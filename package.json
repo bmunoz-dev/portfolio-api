@@ -1,14 +1,13 @@
 {
   "name": "portfolio-api",
   "version": "0.0.1",
-  "description": "",
+  "description": "Public API behind my developer portfolio: live status, contact form and GitHub activity",
   "author": "",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "build": "nest build",
-    "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
