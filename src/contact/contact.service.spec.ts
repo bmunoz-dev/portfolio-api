@@ -28,6 +28,7 @@ describe('ContactService', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -70,5 +71,57 @@ describe('ContactService', () => {
       ServiceUnavailableException,
     );
     expect(mailer.sendContactNotification).not.toHaveBeenCalled();
+  });
+
+  it('bounds the mail send to 1500 ms when the mailer never resolves', async () => {
+    vi.useFakeTimers();
+    mailer.sendContactNotification.mockReturnValue(new Promise(() => {}));
+    let done = false;
+    const p = svc.submit(valid, '1.2.3.4').then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await p;
+    expect(done).toBe(true);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    const logged = String(errorSpy.mock.calls[0][0]);
+    expect(logged).toContain('uuid-1');
+    expect(logged).not.toContain(valid.message);
+    expect(logged).not.toContain(valid.email);
+  });
+
+  it('passes an abort signal and the message id as idempotency key to the mailer', async () => {
+    await svc.submit(valid, '1.2.3.4');
+    expect(mailer.sendContactNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Ada' }),
+      { signal: expect.any(AbortSignal), idempotencyKey: 'uuid-1' },
+    );
+  });
+
+  it('logs the mailer error message but never the body, email or IP', async () => {
+    mailer.sendContactNotification.mockRejectedValue(
+      new Error('Resend error: rate_limit_exceeded'),
+    );
+    await svc.submit(valid, '1.2.3.4');
+    const logged = String(errorSpy.mock.calls[0][0]);
+    expect(logged).toContain('rate_limit_exceeded');
+    expect(logged).not.toContain(valid.message);
+    expect(logged).not.toContain(valid.email);
+    expect(logged).not.toContain('1.2.3.4');
+  });
+
+  it('logs the pg error code when the database fails', async () => {
+    repo.save.mockRejectedValue(
+      Object.assign(new Error('conn'), { code: '57P01' }),
+    );
+    await expect(svc.submit(valid, '1.2.3.4')).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    const logged = String(errorSpy.mock.calls[0][0]);
+    expect(logged).toContain('57P01');
+    expect(logged).not.toContain(valid.message);
+    expect(logged).not.toContain('1.2.3.4');
   });
 });
