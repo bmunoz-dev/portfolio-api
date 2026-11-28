@@ -7,6 +7,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUrl,
   Max,
   Min,
   validateSync,
@@ -50,6 +51,17 @@ export class Env {
   @IsOptional()
   @IsString()
   APP_VERSION?: string;
+
+  /** Public repository URL, shown in the OpenAPI description. */
+  @IsOptional()
+  @IsUrl()
+  REPO_URL?: string;
+
+  /** Number of reverse-proxy hops to trust for client IPs; unset = none. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  TRUST_PROXY?: number;
 }
 
 export function validateEnv(raw: Record<string, unknown>): Env {

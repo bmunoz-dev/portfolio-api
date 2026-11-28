@@ -29,4 +29,35 @@ describe('validateEnv', () => {
       /CONTACT_TO_EMAIL/,
     );
   });
+
+  describe('TRUST_PROXY', () => {
+    it('is undefined when unset', () => {
+      expect(validateEnv(base).TRUST_PROXY).toBeUndefined();
+    });
+
+    it('coerces a string to a hop count', () => {
+      expect(validateEnv({ ...base, TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1);
+      expect(validateEnv({ ...base, TRUST_PROXY: '0' }).TRUST_PROXY).toBe(0);
+    });
+
+    it.each(['-1', '1.5', 'abc', 'true'])('rejects %s', (value) => {
+      expect(() => validateEnv({ ...base, TRUST_PROXY: value })).toThrow(
+        /TRUST_PROXY/,
+      );
+    });
+  });
+
+  describe('REPO_URL', () => {
+    it('is optional', () => {
+      expect(validateEnv(base).REPO_URL).toBeUndefined();
+    });
+
+    it('accepts a URL and rejects garbage', () => {
+      const url = 'https://github.com/someone/portfolio-api';
+      expect(validateEnv({ ...base, REPO_URL: url }).REPO_URL).toBe(url);
+      expect(() => validateEnv({ ...base, REPO_URL: 'nope' })).toThrow(
+        /REPO_URL/,
+      );
+    });
+  });
 });

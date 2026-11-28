@@ -1,17 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { readFileSync } from 'node:fs';
+import { resolveAppVersion } from '../config/app-version.js';
 import {
   HEALTH_INDICATORS,
   type DependencyHealth,
   type HealthIndicator,
 } from '../common/health/health-indicator.js';
 import type { SystemStatusDto } from './dto/system-status.dto.js';
-
-// Resolves to the project root from both src/status and dist/status.
-const packageVersion: string = JSON.parse(
-  readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
-).version;
 
 @Injectable()
 export class StatusService {
@@ -21,7 +16,7 @@ export class StatusService {
     @Inject(HEALTH_INDICATORS) private readonly indicators: HealthIndicator[],
     config: ConfigService,
   ) {
-    this.version = config.get<string>('APP_VERSION') || packageVersion;
+    this.version = resolveAppVersion(config.get<string>('APP_VERSION'));
   }
 
   /** An indicator that throws or rejects is reported as down, never as a 500. */
