@@ -117,10 +117,34 @@ describe('ActivityService', () => {
     expect(svc.lastSync).toEqual({ ok: true, at: NOW.toISOString() });
   });
 
-  it('never boots into a crash when the bootstrap sync fails', async () => {
-    github.fetchContributionDays.mockRejectedValue(new Error('down'));
-    expect(() => svc.onApplicationBootstrap()).not.toThrow();
-    await new Promise((r) => setImmediate(r));
+  describe('onApplicationBootstrap', () => {
+    const original = process.env.NODE_ENV;
+    afterEach(() => {
+      process.env.NODE_ENV = original;
+    });
+
+    it('skips the warm-up when NODE_ENV is test', () => {
+      process.env.NODE_ENV = 'test';
+      svc.onApplicationBootstrap();
+      expect(github.fetchContributionDays).not.toHaveBeenCalled();
+    });
+
+    it('logs and swallows a failing warm-up sync outside test', async () => {
+      process.env.NODE_ENV = 'production';
+      github.fetchContributionDays.mockRejectedValue(new Error('down'));
+      const warn = vi.spyOn(Logger.prototype, 'warn');
+      const unhandled = vi.fn();
+      process.on('unhandledRejection', unhandled);
+      try {
+        expect(svc.onApplicationBootstrap()).toBeUndefined();
+        await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+        await new Promise((r) => setImmediate(r));
+      } finally {
+        process.off('unhandledRejection', unhandled);
+      }
+      expect(github.fetchContributionDays).toHaveBeenCalledTimes(1);
+      expect(unhandled).not.toHaveBeenCalled();
+    });
   });
 });
 
