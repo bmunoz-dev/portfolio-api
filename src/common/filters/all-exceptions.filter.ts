@@ -9,6 +9,15 @@ import {
 import type { Request, Response } from 'express';
 import { STATUS_CODES } from 'node:http';
 
+function isClientError(
+  exception: unknown,
+): exception is { status?: number; statusCode?: number } {
+  if (typeof exception !== 'object' || exception === null) return false;
+  const { status, statusCode } = exception as Record<string, unknown>;
+  const code = typeof status === 'number' ? status : statusCode;
+  return typeof code === 'number' && code >= 400 && code <= 499;
+}
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
@@ -32,6 +41,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
         message = obj.message ?? exception.message;
         error = obj.error;
       }
+    } else if (isClientError(exception)) {
+      // Non-Nest errors that carry an HTTP status (e.g. body-parser: malformed
+      // JSON -> 400, payload too large -> 413).
+      statusCode = (exception.status ?? exception.statusCode)!;
+      message = STATUS_CODES[statusCode] ?? 'Error';
     } else {
       this.logger.error(
         exception instanceof Error ? exception.stack : String(exception),

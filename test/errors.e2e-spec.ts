@@ -24,4 +24,19 @@ describe('Error handling (e2e)', () => {
       timestamp: expect.any(String),
     });
   });
+
+  it('malformed JSON body returns 400 with the error shape', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/nope')
+      .set('Content-Type', 'application/json')
+      .send('{bad')
+      .expect(400);
+    expect(res.body).toEqual({
+      statusCode: 400,
+      error: 'Bad Request',
+      message: expect.any(String),
+      path: '/nope',
+      timestamp: expect.any(String),
+    });
+  });
 });
