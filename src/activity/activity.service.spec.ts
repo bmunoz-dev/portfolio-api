@@ -53,6 +53,7 @@ describe('ActivityService', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -117,6 +118,108 @@ describe('ActivityService', () => {
     expect(svc.lastSync).toEqual({ ok: true, at: NOW.toISOString() });
   });
 
+  it('maps a database read failure to 503', async () => {
+    repo.findOneBy.mockRejectedValue(new Error('db down'));
+    await expect(svc.getActivity(NOW)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(github.fetchContributionDays).not.toHaveBeenCalled();
+  });
+
+  describe('bounded refresh with an old snapshot', () => {
+    it('returns stale within 1500 ms and still saves the background refresh', async () => {
+      vi.useFakeTimers();
+      seed(snapshot({ ageHours: 7 }));
+      let release!: (d: { date: string; count: number }[]) => void;
+      github.fetchContributionDays.mockReturnValue(
+        new Promise((r) => {
+          release = r;
+        }),
+      );
+      let result: Awaited<ReturnType<typeof svc.getActivity>> | undefined;
+      const p = svc.getActivity(NOW).then((r) => {
+        result = r;
+      });
+      await vi.advanceTimersByTimeAsync(1499);
+      expect(result).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      await p;
+      expect(result?.stale).toBe(true);
+      expect(repo.save).not.toHaveBeenCalled();
+
+      release(daysEnding(112, 2));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(repo.save).toHaveBeenCalledTimes(1);
+      expect(svc.lastSync).toEqual({ ok: true, at: NOW.toISOString() });
+    });
+
+    it('keeps deduping while the slow refresh is pending', async () => {
+      vi.useFakeTimers();
+      seed(snapshot({ ageHours: 7 }));
+      github.fetchContributionDays.mockReturnValue(new Promise(() => {}));
+      const a = svc.getActivity(NOW);
+      await vi.advanceTimersByTimeAsync(1500);
+      await a;
+      const b = svc.getActivity(NOW);
+      await vi.advanceTimersByTimeAsync(1500);
+      await b;
+      expect(github.fetchContributionDays).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('failure cooldown', () => {
+    it('does not call GitHub for 5 minutes after a failed refresh', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(NOW);
+      seed(snapshot({ ageHours: 7 }));
+      github.fetchContributionDays.mockRejectedValue(new Error('rate limited'));
+      await expect(svc.getActivity(NOW)).resolves.toMatchObject({
+        stale: true,
+      });
+      expect(github.fetchContributionDays).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(NOW.getTime() + 4 * 60_000);
+      await expect(svc.getActivity(NOW)).resolves.toMatchObject({
+        stale: true,
+      });
+      expect(github.fetchContributionDays).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(NOW.getTime() + 5 * 60_000 + 1);
+      github.fetchContributionDays.mockResolvedValue(daysEnding(112, 1));
+      await expect(svc.getActivity(NOW)).resolves.toMatchObject({
+        stale: false,
+      });
+      expect(github.fetchContributionDays).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not apply without a stored snapshot', async () => {
+      github.fetchContributionDays.mockRejectedValueOnce(new Error('down'));
+      await expect(svc.getActivity(NOW)).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      await expect(svc.getActivity(NOW)).resolves.toMatchObject({
+        stale: false,
+      });
+    });
+  });
+
+  it('exposes the in-flight refresh through pendingRefresh()', async () => {
+    let release!: (d: { date: string; count: number }[]) => void;
+    github.fetchContributionDays.mockReturnValue(
+      new Promise((r) => {
+        release = r;
+      }),
+    );
+    expect(svc.pendingRefresh()).toBeNull();
+    const p = svc.getActivity(NOW);
+    await vi.waitFor(() => expect(svc.pendingRefresh()).not.toBeNull());
+    const pending = svc.pendingRefresh();
+    release(daysEnding(112));
+    await p;
+    await pending;
+    expect(svc.pendingRefresh()).toBeNull();
+  });
+
   describe('onApplicationBootstrap', () => {
     const original = process.env.NODE_ENV;
     afterEach(() => {
@@ -152,9 +255,10 @@ describe('GithubHealth', () => {
   const make = (
     lastSync: { ok: boolean; at: string } | null,
     stored: { fetchedAt: Date } | null,
+    pendingRefresh: () => Promise<void> | null = () => null,
   ) =>
     new GithubHealth(
-      { lastSync } as any,
+      { lastSync, pendingRefresh } as any,
       { findOneBy: vi.fn(async () => stored) } as any,
     );
 
@@ -190,6 +294,59 @@ describe('GithubHealth', () => {
     await expect(make(null, null).check()).resolves.toEqual({
       status: 'unknown',
       lastSyncAt: null,
+    });
+  });
+
+  describe('cold start with a warm-up refresh in flight', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('awaits the pending refresh and reports its result', async () => {
+      const activity = { lastSync: null as any, pendingRefresh: vi.fn() };
+      activity.pendingRefresh.mockReturnValue(
+        new Promise<void>((r) =>
+          setTimeout(() => {
+            activity.lastSync = { ok: true, at: '2026-11-27T10:00:00.000Z' };
+            r();
+          }, 300),
+        ),
+      );
+      vi.useFakeTimers();
+      const health = new GithubHealth(
+        activity as any,
+        {
+          findOneBy: vi.fn(async () => null),
+        } as any,
+      );
+      const p = health.check();
+      await vi.advanceTimersByTimeAsync(300);
+      await expect(p).resolves.toEqual({
+        status: 'up',
+        lastSyncAt: '2026-11-27T10:00:00.000Z',
+      });
+    });
+
+    it('waits at most 1000 ms, then falls back to the snapshot logic', async () => {
+      vi.useFakeTimers();
+      const fetchedAt = new Date(Date.now() - 2 * HOUR);
+      const health = make(
+        null,
+        { fetchedAt },
+        () => new Promise<void>(() => {}),
+      );
+      let result: unknown;
+      const p = health.check().then((r) => {
+        result = r;
+      });
+      await vi.advanceTimersByTimeAsync(999);
+      expect(result).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      await p;
+      expect(result).toEqual({
+        status: 'up',
+        lastSyncAt: fetchedAt.toISOString(),
+      });
     });
   });
 });

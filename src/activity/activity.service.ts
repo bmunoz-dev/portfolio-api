@@ -20,11 +20,15 @@ export const SNAPSHOT_ID = 'github';
 const WINDOW_DAYS = 112;
 const FRESH_MS = 6 * 3_600_000;
 const DAY_MS = 86_400_000;
+const REFRESH_WAIT_MS = 1500;
+const FAILURE_COOLDOWN_MS = 5 * 60_000;
 
 @Injectable()
 export class ActivityService implements OnApplicationBootstrap {
   private readonly logger = new Logger(ActivityService.name);
   private inFlight: Promise<ActivitySnapshot> | null = null;
+
+  private failedAt: number | null = null;
 
   /** In-memory result of the last GitHub sync attempt (read by GithubHealth). */
   lastSync: { ok: boolean; at: string } | null = null;
@@ -44,28 +48,82 @@ export class ActivityService implements OnApplicationBootstrap {
   onApplicationBootstrap(): void {
     if (process.env.NODE_ENV === 'test') return;
     this.getActivity().catch((err: unknown) =>
-      this.logger.warn(
-        `Initial GitHub sync failed: ${err instanceof Error ? err.message : String(err)}`,
-      ),
+      this.logger.warn(`Initial GitHub sync failed: ${errMsg(err)}`),
+    );
+  }
+
+  /** The refresh currently running, if any; never rejects. */
+  pendingRefresh(): Promise<void> | null {
+    return (
+      this.inFlight?.then(
+        () => undefined,
+        () => undefined,
+      ) ?? null
     );
   }
 
   async getActivity(now: Date = new Date()): Promise<ActivityDto> {
-    const stored = await this.repo.findOneBy({ id: SNAPSHOT_ID });
+    let stored: ActivitySnapshot | null;
+    try {
+      stored = await this.repo.findOneBy({ id: SNAPSHOT_ID });
+    } catch (err) {
+      this.logger.error(
+        `Failed to read the activity snapshot: ${err instanceof Error ? err.name : 'UnknownError'}`,
+      );
+      throw new ServiceUnavailableException('Service temporarily unavailable');
+    }
     if (stored && now.getTime() - stored.fetchedAt.getTime() < FRESH_MS) {
       return this.toDto(stored, false, now);
     }
+    if (stored) {
+      // Old snapshot: never make the caller wait for GitHub beyond the budget.
+      if (this.inCooldown()) return this.toDto(stored, true, now);
+      const done = await this.waitBriefly(this.startRefresh(now));
+      return this.toDto(done ?? stored, done === null, now);
+    }
     try {
-      this.inFlight ??= this.refresh(now).finally(() => {
-        this.inFlight = null;
-      });
-      return this.toDto(await this.inFlight, false, now);
+      return this.toDto(await this.startRefresh(now), false, now);
     } catch (err) {
-      this.logger.warn(
-        `GitHub refresh failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
-      if (stored) return this.toDto(stored, true, now);
+      this.logger.warn(`GitHub refresh failed: ${errMsg(err)}`);
       throw new ServiceUnavailableException('Activity is not available yet');
+    }
+  }
+
+  private inCooldown(): boolean {
+    return (
+      this.failedAt !== null && Date.now() - this.failedAt < FAILURE_COOLDOWN_MS
+    );
+  }
+
+  /** Deduped: concurrent callers share one GitHub call. */
+  private startRefresh(now: Date): Promise<ActivitySnapshot> {
+    this.inFlight ??= this.refresh(now).finally(() => {
+      this.inFlight = null;
+    });
+    return this.inFlight;
+  }
+
+  /**
+   * Resolves with the snapshot, or null when the refresh failed or is still
+   * running after REFRESH_WAIT_MS (it then finishes and saves in the
+   * background).
+   */
+  private async waitBriefly(
+    refresh: Promise<ActivitySnapshot>,
+  ): Promise<ActivitySnapshot | null> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      return await Promise.race([
+        refresh.catch((err: unknown) => {
+          this.logger.warn(`GitHub refresh failed: ${errMsg(err)}`);
+          return null;
+        }),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), REFRESH_WAIT_MS);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -83,9 +141,11 @@ export class ActivityService implements OnApplicationBootstrap {
         fetchedAt: now,
       });
       this.lastSync = { ok: true, at: now.toISOString() };
+      this.failedAt = null;
       return snapshot as ActivitySnapshot;
     } catch (err) {
       this.lastSync = { ok: false, at: now.toISOString() };
+      this.failedAt = Date.now();
       throw err;
     }
   }
@@ -124,4 +184,8 @@ export class ActivityService implements OnApplicationBootstrap {
       stale,
     };
   }
+}
+
+function errMsg(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
