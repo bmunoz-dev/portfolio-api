@@ -4,6 +4,7 @@ import {
   ApiOperation,
   ApiServiceUnavailableResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import { ErrorResponseDto } from '../common/dto/error-response.dto.js';
 import { ActivityService } from './activity.service.js';
@@ -21,6 +22,10 @@ export class ActivityController {
       'Last 112 days of contributions, cached for 6 hours. Serves the previous snapshot with `stale: true` if a refresh fails.',
   })
   @ApiOkResponse({ type: ActivityDto })
+  @ApiTooManyRequestsResponse({
+    type: ErrorResponseDto,
+    description: 'Global rate limit exceeded (60 requests / 60 s per IP).',
+  })
   @ApiServiceUnavailableResponse({
     type: ErrorResponseDto,
     description: 'No snapshot stored and the GitHub fetch failed.',

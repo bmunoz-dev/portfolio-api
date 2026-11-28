@@ -50,9 +50,13 @@ describe('OpenAPI, CORS and headers (e2e)', () => {
       '429',
       '503',
     ]);
-    expect(Object.keys(body.paths['/status'].get.responses)).toEqual(['200']);
+    expect(Object.keys(body.paths['/status'].get.responses).sort()).toEqual([
+      '200',
+      '429',
+    ]);
     expect(Object.keys(body.paths['/activity'].get.responses).sort()).toEqual([
       '200',
+      '429',
       '503',
     ]);
     const err = body.components.schemas.ErrorResponseDto;
