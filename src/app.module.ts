@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ContactModule } from './contact/contact.module.js';
 import { validateEnv } from './config/env.validation.js';
 import { DatabaseHealth } from './database/database.health.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -12,8 +15,11 @@ import { StatusModule } from './status/status.module.js';
       validate: validateEnv,
       envFilePath: process.env.NODE_ENV === 'test' ? '.env.test' : '.env',
     }),
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
     DatabaseModule,
+    ContactModule,
     StatusModule.forRoot([DatabaseHealth]),
   ],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

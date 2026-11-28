@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { join } from 'node:path';
 import { DatabaseHealth } from './database.health.js';
+import { migrations } from './migrations/index.js';
 
 @Module({
   imports: [
@@ -14,7 +14,7 @@ import { DatabaseHealth } from './database.health.js';
         autoLoadEntities: true,
         synchronize: false,
         migrationsRun: true,
-        migrations: [join(import.meta.dirname, 'migrations', '*.js')],
+        migrations,
       }),
     }),
   ],
