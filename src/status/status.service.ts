@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { resolveAppVersion } from '../config/app-version.js';
 import {
@@ -8,8 +8,11 @@ import {
 } from '../common/health/health-indicator.js';
 import type { SystemStatusDto } from './dto/system-status.dto.js';
 
+const CHECK_TIMEOUT_MS = 1500;
+
 @Injectable()
 export class StatusService {
+  private readonly logger = new Logger(StatusService.name);
   private readonly version: string;
 
   constructor(
@@ -21,12 +24,26 @@ export class StatusService {
 
   /** An indicator that throws or rejects is reported as down, never as a 500. */
   private async safeCheck(i: HealthIndicator): Promise<DependencyHealth> {
+    let timer: NodeJS.Timeout | undefined;
     try {
-      return await i.check();
-    } catch {
+      return await Promise.race([
+        i.check(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`timed out after ${CHECK_TIMEOUT_MS} ms`)),
+            CHECK_TIMEOUT_MS,
+          );
+        }),
+      ]);
+    } catch (err) {
+      this.logger.warn(
+        `Health check "${i.name}" failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
       return i.name === 'database'
         ? { status: 'down', latencyMs: null }
         : { status: 'down', lastSyncAt: null };
+    } finally {
+      clearTimeout(timer);
     }
   }
 

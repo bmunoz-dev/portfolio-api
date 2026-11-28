@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type {
   DependencyHealth,
@@ -82,5 +83,43 @@ describe('StatusService', () => {
       latencyMs: null,
     });
     expect(s.dependencies.github).toEqual({ status: 'down', lastSyncAt: null });
+  });
+
+  describe('per-indicator timeout', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it('reports a never-resolving indicator as down within 1500 ms: DEGRADED', async () => {
+      vi.useFakeTimers();
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => {});
+      const hang = (name: HealthIndicator['name']): HealthIndicator => ({
+        name,
+        check: () => new Promise(() => {}),
+      });
+      let result: Awaited<ReturnType<StatusService['getStatus']>> | undefined;
+      const p = makeService([hang('database'), hang('github')])
+        .getStatus()
+        .then((r) => {
+          result = r;
+        });
+      await vi.advanceTimersByTimeAsync(1499);
+      expect(result).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      await p;
+      expect(result?.status).toBe('DEGRADED');
+      expect(result?.dependencies.database).toEqual({
+        status: 'down',
+        latencyMs: null,
+      });
+      expect(result?.dependencies.github).toEqual({
+        status: 'down',
+        lastSyncAt: null,
+      });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('database'));
+    });
   });
 });
