@@ -86,4 +86,41 @@ describe('Contact (e2e)', () => {
     }
     await request(app.getHttpServer()).post('/contact').send(valid).expect(429);
   });
+
+  describe('when the database fails', () => {
+    let failingApp: INestApplication;
+
+    beforeEach(async () => {
+      const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+        .overrideProvider(MAILER)
+        .useValue(mailer)
+        .overrideProvider(getRepositoryToken(ContactMessage))
+        .useValue({
+          create: (x: unknown) => x,
+          save: vi.fn().mockRejectedValue(new Error('db down')),
+        })
+        .compile();
+      failingApp = configureApp(moduleRef.createNestApplication());
+      await failingApp.init();
+    });
+
+    afterEach(async () => {
+      await failingApp.close();
+    });
+
+    it('503 with the standard error shape and no email sent', async () => {
+      const res = await request(failingApp.getHttpServer())
+        .post('/contact')
+        .send(valid)
+        .expect(503);
+      expect(res.body).toEqual({
+        statusCode: 503,
+        error: expect.any(String),
+        message: expect.any(String),
+        path: '/contact',
+        timestamp: expect.any(String),
+      });
+      expect(mailer.sendContactNotification).not.toHaveBeenCalled();
+    });
+  });
 });
