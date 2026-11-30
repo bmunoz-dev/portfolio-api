@@ -6,6 +6,7 @@ import type {
   Mailer,
   SendOptions,
 } from './mailer.port.js';
+import { renderContactEmail } from './contact-email.js';
 
 @Injectable()
 export class ResendMailer implements Mailer {
@@ -23,18 +24,22 @@ export class ResendMailer implements Mailer {
     msg: ContactNotification,
     options: SendOptions = {},
   ): Promise<void> {
+    const { html, text } = renderContactEmail(msg, new Date());
     const { error } = await this.resend.emails.send(
       {
         from: this.from,
         to: this.to,
         replyTo: msg.email,
         subject: `Portfolio · ${msg.name}`,
-        text: `${msg.name} <${msg.email}>\n\n${msg.message}`,
+        html,
+        text,
       },
       options,
     );
     if (error) {
-      throw new Error(`Resend error: ${error.name}`);
+      // The message says why (an unverified sender domain, a recipient a test account can't reach…). It describes
+      // the request config, not the visitor's text, so it is safe to log.
+      throw new Error(`Resend error: ${error.name}: ${error.message}`);
     }
   }
 }
