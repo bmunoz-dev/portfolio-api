@@ -1,5 +1,8 @@
 import { PROFILE_CONTENT } from './index.js';
-import { validateProfileContent } from './validate-profile-content.js';
+import {
+  validateProfileContent,
+  validateProfileParity,
+} from './validate-profile-content.js';
 
 const valid = () => structuredClone(PROFILE_CONTENT.es);
 
@@ -39,5 +42,32 @@ describe('validateProfileContent', () => {
     const c = valid();
     c.drops.data = { items: [] };
     expect(() => validateProfileContent(c, 'es')).toThrow(/drops\.data\.items/);
+  });
+});
+
+describe('validateProfileParity', () => {
+  it('passes on the shipped content', () => {
+    expect(() =>
+      validateProfileParity(PROFILE_CONTENT.es, PROFILE_CONTENT.en, [
+        'es',
+        'en',
+      ]),
+    ).not.toThrow();
+  });
+
+  it('throws on a missing data key', () => {
+    const en = structuredClone(PROFILE_CONTENT.en);
+    delete en.whoami.data.city;
+    expect(() =>
+      validateProfileParity(PROFILE_CONTENT.es, en, ['es', 'en']),
+    ).toThrow(/whoami\.data keys differ/);
+  });
+
+  it('throws on a different drops count', () => {
+    const en = structuredClone(PROFILE_CONTENT.en);
+    (en.drops.data.items as unknown[]).pop();
+    expect(() =>
+      validateProfileParity(PROFILE_CONTENT.es, en, ['es', 'en']),
+    ).toThrow(/drops\.data\.items length differs/);
   });
 });

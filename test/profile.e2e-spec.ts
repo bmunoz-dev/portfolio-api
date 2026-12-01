@@ -17,8 +17,11 @@ describe('Profile (e2e)', () => {
   });
 
   it('GET /profile/whoami?lang=es returns the contract shape and caches for 5 min', async () => {
-    const res = await request(server).get('/profile/whoami?lang=es').expect(200);
+    const res = await request(server)
+      .get('/profile/whoami?lang=es')
+      .expect(200);
     expect(res.headers['cache-control']).toBe('public, max-age=300');
+    expect(res.headers['timing-allow-origin']).toBe('*');
     expect(res.body).toMatchObject({
       section: 'whoami',
       lang: 'es',
@@ -38,6 +41,7 @@ describe('Profile (e2e)', () => {
       const res = await request(server)
         .get(`/profile/whoami?lang=${lang}`)
         .expect(400);
+      expect(res.headers['cache-control']).toBe('no-store');
       expect(res.body).toMatchObject({
         statusCode: 400,
         path: expect.stringContaining('/profile/whoami'),
@@ -46,7 +50,10 @@ describe('Profile (e2e)', () => {
   });
 
   it('answers 404 for an unknown section', async () => {
-    const res = await request(server).get('/profile/secrets?lang=es').expect(404);
+    const res = await request(server)
+      .get('/profile/secrets?lang=es')
+      .expect(404);
+    expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body).toMatchObject({
       statusCode: 404,
       message: 'Unknown profile section: secrets',

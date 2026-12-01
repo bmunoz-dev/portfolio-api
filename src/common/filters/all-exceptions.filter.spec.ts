@@ -3,23 +3,29 @@ import { AllExceptionsFilter } from './all-exceptions.filter.js';
 
 function run(exception: unknown) {
   const json = vi.fn();
+  const setHeader = vi.fn();
   const status = vi.fn().mockReturnValue({ json });
   const host = {
     switchToHttp: () => ({
       getRequest: () => ({ url: '/x' }),
-      getResponse: () => ({ status }),
+      getResponse: () => ({ status, setHeader }),
     }),
   } as unknown as ArgumentsHost;
   new AllExceptionsFilter().catch(exception, host);
-  return { status: status.mock.calls[0][0], body: json.mock.calls[0][0] };
+  return {
+    setHeader,
+    status: status.mock.calls[0][0],
+    body: json.mock.calls[0][0],
+  };
 }
 
 describe('AllExceptionsFilter', () => {
   it('honors the 4xx status of non-Nest errors (e.g. body-parser)', () => {
-    const { status, body } = run(
+    const { status, body, setHeader } = run(
       Object.assign(new Error('too big'), { status: 413 }),
     );
     expect(status).toBe(413);
+    expect(setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
     expect(body).toMatchObject({
       statusCode: 413,
       error: 'Payload Too Large',

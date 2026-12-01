@@ -27,3 +27,20 @@ describe('ProfileService', () => {
     expect(() => svc.getSection('WHOAMI', 'es')).toThrow(NotFoundException);
   });
 });
+
+describe('ProfileService boot validation', () => {
+  afterEach(() => {
+    vi.doUnmock('./content/index.js');
+    vi.resetModules();
+  });
+
+  it('refuses to construct with invalid content', async () => {
+    vi.resetModules();
+    vi.doMock('./content/index.js', () => ({
+      PROFILE_CONTENT: { es: {}, en: {} },
+      PROFILE_UPDATED_AT: '2026-12-01T00:00:00.000Z',
+    }));
+    const { ProfileService: Broken } = await import('./profile.service.js');
+    expect(() => new Broken()).toThrow(/profile content \(es\)/);
+  });
+});

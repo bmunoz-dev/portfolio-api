@@ -1,6 +1,6 @@
 # portfolio-api
 
-The public API behind my developer portfolio. It powers the live status indicator, the contact form and the GitHub activity panel on the site. Built with NestJS, TypeORM and Postgres.
+The public API behind my developer portfolio. It powers the live status indicator, the contact form, the GitHub activity panel and the hero profile content on the site. Built with NestJS, TypeORM and Postgres.
 
 Interactive docs (Swagger UI) are served at `/docs`, the OpenAPI JSON at `/docs-json`.
 
@@ -11,7 +11,7 @@ Interactive docs (Swagger UI) are served at `/docs`, the OpenAPI JSON at `/docs-
 | GET | `/status` | Service health: version, uptime and per-dependency state (database, GitHub). | `200` (`status` is `ONLINE` or `DEGRADED`), `429` |
 | POST | `/contact` | Validates and stores a message, then emails the owner. | `202`, `400` validation, `429` (3 per 10 min per IP), `503` |
 | GET | `/activity` | GitHub contribution calendar for the last 112 days. | `200` (`stale: true` if serving an old snapshot), `429`, `503` |
-| GET | `/profile/:section` | Datos del hero por sección (whoami, stack, availability, drops) e idioma (lang=es\|en). | `200`, `400`, `404`, `429` |
+| GET | `/profile/:section` | Hero content for one section (`whoami`, `stack`, `availability`, `drops`) in the requested language (`lang=es\|en`, default `en`). | `200`, `400`, `404`, `429` |
 
 Full request and response schemas live in [`/docs`](http://localhost:3001/docs) when running locally.
 

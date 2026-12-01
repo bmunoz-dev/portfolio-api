@@ -28,16 +28,14 @@ describe('OpenAPI, CORS and headers (e2e)', () => {
   it('documents the four public endpoints', async () => {
     const { body } = await request(server).get('/docs-json').expect(200);
     expect(Object.keys(body.paths)).toEqual(
-      expect.arrayContaining(['/status', '/contact', '/activity', '/profile/{section}']),
+      expect.arrayContaining([
+        '/status',
+        '/contact',
+        '/activity',
+        '/profile/{section}',
+      ]),
     );
     expect(body.paths['/contact'].post.responses).toHaveProperty('429');
-  });
-
-  it('documents the profile endpoint responses', async () => {
-    const { body } = await request(server).get('/docs-json').expect(200);
-    expect(
-      Object.keys(body.paths['/profile/{section}'].get.responses).sort(),
-    ).toEqual(['200', '400', '404', '429']);
   });
 
   it('has title, version and description with the source link', async () => {
@@ -57,6 +55,9 @@ describe('OpenAPI, CORS and headers (e2e)', () => {
       '429',
       '503',
     ]);
+    expect(
+      Object.keys(body.paths['/profile/{section}'].get.responses).sort(),
+    ).toEqual(['200', '400', '404', '429']);
     expect(Object.keys(body.paths['/status'].get.responses).sort()).toEqual([
       '200',
       '429',

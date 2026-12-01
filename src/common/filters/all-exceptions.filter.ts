@@ -52,6 +52,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       );
     }
 
+    // Errors must never be cached by shared caches or the browser.
+    res.setHeader('Cache-Control', 'no-store');
     res.status(statusCode).json({
       statusCode,
       error: error ?? STATUS_CODES[statusCode] ?? 'Error',

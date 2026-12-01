@@ -21,6 +21,7 @@ export class ProfileController {
 
   @Get(':section')
   @Header('Cache-Control', 'public, max-age=300')
+  @Header('Timing-Allow-Origin', '*')
   @ApiOperation({
     summary: 'Hero content for one profile section',
     description:

@@ -1,7 +1,7 @@
 {
   "name": "portfolio-api",
   "version": "0.0.1",
-  "description": "Public API behind my developer portfolio: live status, contact form and GitHub activity",
+  "description": "Public API behind my developer portfolio: live status, contact form, GitHub activity and hero profile content",
   "author": "",
   "private": true,
   "license": "UNLICENSED",

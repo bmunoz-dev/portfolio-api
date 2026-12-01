@@ -77,3 +77,29 @@ export function validateProfileContent(
   if (problems.length > 0) throw new Error(problems.join('\n'));
   return content as ProfileContent;
 }
+
+export function validateProfileParity(
+  a: ProfileContent,
+  b: ProfileContent,
+  labels: [string, string],
+): void {
+  const [la, lb] = labels;
+  const problems: string[] = [];
+  for (const section of PROFILE_SECTIONS) {
+    const keysA = Object.keys(a[section].data).sort();
+    const keysB = Object.keys(b[section].data).sort();
+    if (keysA.join('\u0000') !== keysB.join('\u0000')) {
+      problems.push(
+        `${section}.data keys differ: ${la} [${keysA.join(', ')}] vs ${lb} [${keysB.join(', ')}]`,
+      );
+    }
+  }
+  const countA = (a.drops.data.items as unknown[]).length;
+  const countB = (b.drops.data.items as unknown[]).length;
+  if (countA !== countB) {
+    problems.push(
+      `drops.data.items length differs: ${la} ${countA} vs ${lb} ${countB}`,
+    );
+  }
+  if (problems.length > 0) throw new Error(problems.join('\n'));
+}

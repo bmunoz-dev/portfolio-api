@@ -1,6 +1,6 @@
-// Este contenido se repite como respaldo en el frontend
-// (portfolio/content/<lang>/hero.json y los JSON de perfil y stack).
-// Al editarlo hay que actualizar los dos.
+// This content is duplicated as a fallback in the frontend
+// (portfolio/content/<lang>/hero.json and its profile and stack JSON).
+// When editing it, update both.
 import type { ProfileContent } from '../profile.types.js';
 
 export const en: ProfileContent = {
