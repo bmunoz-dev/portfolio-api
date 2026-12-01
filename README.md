@@ -11,6 +11,7 @@ Interactive docs (Swagger UI) are served at `/docs`, the OpenAPI JSON at `/docs-
 | GET | `/status` | Service health: version, uptime and per-dependency state (database, GitHub). | `200` (`status` is `ONLINE` or `DEGRADED`), `429` |
 | POST | `/contact` | Validates and stores a message, then emails the owner. | `202`, `400` validation, `429` (3 per 10 min per IP), `503` |
 | GET | `/activity` | GitHub contribution calendar for the last 112 days. | `200` (`stale: true` if serving an old snapshot), `429`, `503` |
+| GET | `/profile/:section` | Datos del hero por sección (whoami, stack, availability, drops) e idioma (lang=es\|en). | `200`, `400`, `404`, `429` |
 
 Full request and response schemas live in [`/docs`](http://localhost:3001/docs) when running locally.
 
@@ -21,6 +22,7 @@ flowchart LR
   FE[Portfolio frontend] --> STATUS[status module]
   FE --> CONTACT[contact module]
   FE --> ACTIVITY[activity module]
+  FE --> PROFILE[profile module]
   STATUS --> HI[health indicators]
   HI -->|SELECT 1| PG[(Postgres)]
   HI -->|last sync| ACTIVITY
@@ -37,7 +39,8 @@ flowchart LR
 - **Snapshot cache with stale fallback.** GitHub data is stored in Postgres and refreshed every 6 hours, concurrent refreshes are deduplicated, and a failed refresh serves the last snapshot marked `stale`. The cache is warmed on boot.
 - **Abuse controls on the contact form.** A honeypot field, a per-IP throttle, and only a SHA-256 hash of the IP is stored.
 - **Explicit migration registry.** Migrations are listed as classes in `src/database/migrations/index.ts` instead of glob-loaded, which works identically under Vitest (TypeScript) and in `dist` (JavaScript). They run automatically on boot.
-- **Feature-module layout.** Each feature (`status`, `contact`, `activity`) owns its controller, service, DTOs and entities; shared concerns live in `common`, `config` and `database`.
+- **Profile content lives in code and is duplicated in the frontend.** The hero text is served from validated TypeScript constants (the app refuses to start if they are invalid); the frontend keeps the same content as a fallback, so edit both together.
+- **Feature-module layout.** Each feature (`status`, `contact`, `activity`, `profile`) owns its controller, service, DTOs and entities; shared concerns live in `common`, `config` and `database`.
 
 ## Local setup
 
