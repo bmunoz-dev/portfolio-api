@@ -8,9 +8,15 @@ const base = {
   CONTACT_FROM_EMAIL: 'from@example.com',
   GITHUB_USERNAME: 'u',
   GITHUB_TOKEN: 't',
+  COMMIT_AUTHOR_EMAILS: 'me@example.com',
 };
 
 describe('validateEnv', () => {
+  it('accepts a missing COMMIT_AUTHOR_EMAILS (authors then match by login)', () => {
+    const { COMMIT_AUTHOR_EMAILS: _omitted, ...rest } = base;
+    expect(validateEnv(rest).COMMIT_AUTHOR_EMAILS).toBeUndefined();
+  });
+
   it('applies PORT default 3001', () => {
     expect(validateEnv(base).PORT).toBe(3001);
   });

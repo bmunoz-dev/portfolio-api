@@ -48,6 +48,16 @@ export class Env {
   @IsNotEmpty()
   GITHUB_TOKEN: string;
 
+  /** Comma-separated author emails whose commits count as mine in /activity/projects. */
+  @IsOptional()
+  @IsString()
+  COMMIT_AUTHOR_EMAILS?: string;
+
+  /** Comma-separated GitHub logins whose commits count as mine, on top of GITHUB_USERNAME. */
+  @IsOptional()
+  @IsString()
+  COMMIT_AUTHOR_LOGINS?: string;
+
   @IsOptional()
   @IsString()
   APP_VERSION?: string;

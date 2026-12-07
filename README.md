@@ -11,6 +11,7 @@ Interactive docs (Swagger UI) are served at `/docs`, the OpenAPI JSON at `/docs-
 | GET | `/status` | Service health: version, uptime and per-dependency state (database, GitHub). | `200` (`status` is `ONLINE` or `DEGRADED`), `429` |
 | POST | `/contact` | Validates and stores a message, then emails the owner. | `202`, `400` validation, `429` (3 per 10 min per IP), `503` |
 | GET | `/activity` | GitHub contribution calendar for the last 112 days. | `200` (`stale: true` if serving an old snapshot), `429`, `503` |
+| GET | `/activity/projects` | My commits per project over the last 112 days: per day, by type, and the lines they added by area and language. Never returns a commit message or hash. | `200` (`stale: true` if a project could not be refreshed), `429`, `503` |
 | GET | `/profile/:section` | Hero content for one section (`whoami`, `stack`, `availability`, `drops`) in the requested language (`lang=es\|en`, default `en`). | `200`, `400`, `404`, `429` |
 
 Full request and response schemas live in [`/docs`](http://localhost:3001/docs) when running locally.
@@ -73,7 +74,9 @@ pnpm lint        # oxlint
 | `CONTACT_TO_EMAIL` | yes | Where contact messages are delivered. |
 | `CONTACT_FROM_EMAIL` | yes | Sender address (must be allowed by Resend). |
 | `GITHUB_USERNAME` | yes | GitHub user whose activity is shown. |
-| `GITHUB_TOKEN` | yes | GitHub token for the GraphQL API. No scopes needed: a fine-grained token with public read-only access is enough. |
+| `GITHUB_TOKEN` | yes | GitHub token for the GraphQL and REST APIs. No scopes needed: a fine-grained token with public read-only access is enough while the project repositories are public. |
+| `COMMIT_AUTHOR_EMAILS` | no | Comma-separated author emails whose commits count as mine in `/activity/projects`. |
+| `COMMIT_AUTHOR_LOGINS` | no | Comma-separated GitHub logins whose commits also count as mine, on top of `GITHUB_USERNAME` (catches noreply and squash-merge commits). |
 | `NODE_ENV` | no | `development` (default), `test` or `production`. |
 | `PORT` | no | HTTP port, default `3001`. |
 | `APP_VERSION` | no | Reported version; defaults to the `package.json` version. |

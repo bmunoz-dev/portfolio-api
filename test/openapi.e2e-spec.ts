@@ -32,6 +32,7 @@ describe('OpenAPI, CORS and headers (e2e)', () => {
         '/status',
         '/contact',
         '/activity',
+        '/activity/projects',
         '/profile/{section}',
       ]),
     );
